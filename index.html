@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rep Lab</title>
+<meta name="description" content="A workout tracker with a 3D body that shows you every lift. 680 exercises, a plan, a rest timer, plate math and progress charts.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c4fd4">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Colours are those of bumper plates: blue stage, red for work and warnings, yellow for rest and records. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131417);--ink:light-dark(#14161c,#f1f2f4);--soft:light-dark(#5a606d,#a3a8b4);--line:light-dark(#dfe2e8,#2c2f37);--fill:light-dark(#f1f3f6,#1f2127);--stage:light-dark(#1c4fd4,#16338c);--blue:light-dark(#1c4fd4,#7ea2ff);--red:light-dark(#d1201a,#ff6257);--yellow:#ffc928;--good:light-dark(#0b7a43,#4fd18b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+input,select{background:var(--fill);border:1px solid transparent;border-radius:8px;min-height:44px;padding:0 10px;font-size:16px}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+[hidden]{display:none!important}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;background:var(--fill);font-weight:600}
+.btn.main{background:var(--stage);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.soft{color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100%;display:grid;grid-template:auto auto minmax(0,1fr) auto auto/minmax(0,1fr)}
+header{display:flex;align-items:center;gap:8px;height:48px;padding:0 8px 0 16px;background:var(--stage);color:#fff}
+header b{font:700 22px/1 "Barlow Condensed","Arial Narrow",sans-serif;margin-right:auto}
+header button{width:44px;height:44px;display:grid;place-items:center;border-radius:8px}
+#stage{position:relative;height:clamp(230px,41vh,440px);background:var(--stage);color:#fff;overflow:hidden}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#stage>div{position:absolute;pointer-events:none}#stage button{pointer-events:auto}
+#stage::after{content:"";position:absolute;inset:0 0 auto;height:84px;background:linear-gradient(var(--stage) 30%,transparent);pointer-events:none}
+#who{left:16px;top:4px;right:64px;z-index:1;text-shadow:0 0 6px var(--stage),0 0 14px var(--stage)}#tools{z-index:1}
+#stage.near #muscles{display:none}
+#who h1{font-size:28px;text-wrap:balance}
+#muscles{display:flex;flex-direction:column;align-items:flex-start;margin-top:4px}
+#muscles button{min-height:30px;padding:0 6px 0 0;font-size:15px;font-weight:500;display:flex;align-items:center;gap:7px}
+#muscles i{width:26px;height:6px;border-radius:3px;background:#ffffff47;overflow:hidden}
+#muscles i::before{content:"";display:block;height:100%;width:var(--w);background:#ff5b4d}
+#muscles.one button:not([aria-pressed=true]){opacity:.5}
+#tools{right:8px;top:2px;display:grid;gap:4px}
+#tools button{width:44px;height:44px;border-radius:8px;display:grid;place-items:center;font-weight:600;font-size:15px}
+#tools button:hover,header button:hover{background:#ffffff24}
+#form{left:0;right:0;bottom:0;display:flex;gap:6px;overflow-x:auto;padding:8px 16px 10px;scrollbar-width:none;pointer-events:auto!important}
+#form button{flex:none;min-height:36px;padding:0 13px;border-radius:18px;background:#0b1f5a99;font-size:15px;font-weight:500;white-space:nowrap}
+#form button[aria-pressed=true]{background:#fff;color:#14161c}
+#form button.bad[aria-pressed=true]{background:#d1201a;color:#fff}
+#say{inset:0;display:grid;place-items:center;text-align:center;padding:40px 60px}
+#say button{min-height:44px;padding:0 16px;border-radius:8px;background:#0b1f5acc}
+</style>
+<div id="app">
+<header><b>Rep Lab</b><button id="settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></header>
+<section id="stage" aria-label="3D exercise">
+  <canvas aria-label="The exercise in 3D. Drag to turn, pinch or scroll to zoom, tap a muscle to single it out."></canvas>
+  <div id="say">Loading the exercise</div>
+  <div id="who"><h1 id="name"></h1><div id="muscles" role="group" aria-label="Muscles"></div></div>
+  <div id="tools"><button id="play" aria-label="Pause"></button><button id="speed" aria-label="Speed">1×</button><button id="size" aria-label="Bigger"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 20h5v-5M4 4l6 6M20 20l-6-6"/></svg></button></div>
+  <div id="form" role="group" aria-label="Form and common mistakes"></div>
+</section>
+<style>
+#panel{overflow-y:auto;padding:14px 16px 28px;overscroll-behavior:contain}
+#panel h2{font-size:26px}
+.days{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.days button{flex:none;min-height:44px;padding:0 14px;border-radius:8px;font-weight:600;background:var(--fill)}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.days button:disabled{opacity:.4}
+.meter{display:flex;align-items:center;gap:12px;margin:12px 0 4px;min-height:30px}
+.meter>span:nth-child(2){flex:1;height:8px;border-radius:4px;background:var(--fill);overflow:hidden}
+.meter>span:nth-child(2) i{display:block;height:100%;background:var(--good);transition:width .3s}
+.link{min-height:44px;color:var(--blue);font-weight:600}
+.link.red{color:var(--red)}
+ol,ul{list-style:none;margin:0;padding:0}
+.work>li{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 0;text-align:left}
+.row>span:first-child{flex:1}
+.row strong{display:block;font-weight:600;font-size:17px;line-height:1.25}
+.row small{font-size:14px;color:var(--soft)}
+.dots{display:flex;gap:4px}.dots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--line)}.dots i.on{background:var(--good);border-color:var(--good)}
+.open .row strong{font:700 24px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}
+.tip{margin:0 0 8px;font-size:15px}
+.tip b{color:var(--good);font-weight:600}
+.sets{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 52px;gap:8px;align-items:center}
+.sets>span{font-size:14px;color:var(--soft)}
+.sets>.n{font-size:20px;color:var(--ink);text-align:center}
+.sets input{width:100%;min-height:48px;text-align:center;font:600 22px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.sets input::placeholder{color:var(--soft);opacity:.75}
+.sets button{height:48px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
+.sets button[aria-pressed=true]{background:var(--good);border-color:var(--good);color:var(--bg)}
+.plates{display:flex;align-items:center;gap:12px;margin:12px 0 0;font-size:15px}
+.plates svg{flex:none;height:64px;width:150px}
+.acts{display:flex;flex-wrap:wrap;gap:0 18px;margin:4px 0 6px}
+.done{width:100%;margin-top:16px;min-height:52px;font-size:18px}
+.find{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:sticky;top:-14px;margin:-14px -16px 0;padding:14px 16px 10px;background:var(--bg);z-index:2}
+.find input{grid-column:1/-1}
+.pick{display:flex;align-items:center;gap:12px;background:var(--yellow);color:#14161c;margin:-14px -16px 14px;padding:6px 16px;font-weight:600}
+.pick span{flex:1}.pick button{min-height:44px;text-decoration:underline}
+.lib>li{border-top:1px solid var(--line)}
+.lib .row{min-height:54px}
+.lib .open .acts{margin-top:-4px}
+.plan section{margin:22px 0 0;padding-top:6px;border-top:3px solid var(--ink)}
+.plan .top{display:flex;align-items:center;gap:8px}
+.plan .top input{flex:1;background:none;padding:0;font:700 24px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.plan li{border-top:1px solid var(--line);padding:8px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center}
+.plan li:first-child{border:0}
+.plan li>button{text-align:left;font-weight:600;min-height:44px}
+.plan .mini{display:flex}.plan .mini button{width:40px;height:44px;color:var(--soft);font-size:18px}
+.plan .mini button:disabled{opacity:.25}
+.plan .nums{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.plan label{font-size:13px;color:var(--soft)}.plan label input{display:block;width:100%;color:var(--ink);text-align:center}
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px 12px;align-items:center;margin:12px 0 28px}
+.bars i{display:block;height:18px;border-radius:3px;background:var(--stage)}
+.bars .num{font-size:19px;text-align:right}
+.chart{width:100%;height:190px;display:block;margin:6px 0 28px}
+details{border-top:1px solid var(--line)}
+summary{min-height:58px;padding:9px 0;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary span:first-child{flex:1}summary strong{display:block}
+details li{display:flex;justify-content:space-between;gap:14px;padding:4px 0;font-size:15px}
+details li span:last-child{text-align:right}
+.blank{padding:26px 0;max-width:34ch}.blank h2{margin-bottom:8px}.blank p{margin:0 0 16px}
+</style>
+<main id="panel" tabindex="-1"></main>
+<style>
+#rest{display:flex;align-items:center;gap:6px;background:var(--yellow);color:#14161c;padding:0 8px 0 16px;position:relative;overflow:hidden}
+#rest i{position:absolute;left:0;top:0;bottom:0;background:#0000001a;width:0}
+#rest>*:not(i){position:relative}
+#rest .num{font-size:30px;min-width:70px}#rest span{flex:1;font-weight:600}
+#rest button{min-height:52px;padding:0 12px;font-weight:600}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0)}
+#tabs button{min-height:56px;font-size:13px;font-weight:600;color:var(--soft);display:grid;justify-items:center;align-content:center;gap:2px}
+#tabs button[aria-current]{color:var(--blue)}
+#tabs svg{width:24px;height:24px}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);border-radius:8px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:48px;z-index:5;font-weight:500}
+#toast button{min-height:44px;padding:0 12px;font-weight:600;text-decoration:underline}
+dialog{border:0;border-radius:12px;padding:20px;width:min(440px,calc(100vw - 32px));max-height:86vh;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:28px;margin-bottom:8px}
+dialog .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid var(--line)}
+dialog select{min-width:130px}
+dialog pre{white-space:pre-wrap;font-size:13px;max-height:200px;overflow:auto}
+dialog p{font-size:15px}
+/* Bigger 3D view on a phone */
+#app.big #stage{height:calc(100vh - 220px)}
+/* The plan and the log need the room on a phone */
+#app[data-view=plan] #stage,#app[data-view=log] #stage{display:none}
+@media(max-height:520px){#app:has(#panel input:focus) #stage,#app:has(#panel input:focus) #tabs{display:none}}
+@media(min-width:900px){
+#app,#app.big{grid-template:auto minmax(0,1fr) auto auto/minmax(0,1.25fr) minmax(400px,1fr)}
+header{grid-column:1/-1}
+#app #stage,#app[data-view=plan] #stage,#app[data-view=log] #stage{display:block;height:auto;grid-row:2/5;grid-column:1}
+#who{left:28px;top:14px}#who h1{font-size:46px}#tools{right:20px;top:14px}#form{padding:12px 28px 22px;flex-wrap:wrap}
+#panel{grid-column:2;padding:20px 28px 32px}#rest{grid-column:2}#tabs{grid-column:2}
+#size{display:none!important}
+.find{top:-20px;margin:-20px -28px 0;padding:20px 28px 10px}.pick{margin:-20px -28px 20px;padding:6px 28px}
+}
+</style>
+<div id="rest" role="timer" hidden><i></i><b class="num"></b><span>Rest</span><button id="more">+30 s</button><button id="skip">Skip</button></div>
+<nav id="tabs" aria-label="Views">
+<button data-go="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 12h8M5 7v10M8 5v14M16 5v14M19 7v10M2.500 10v4M21.500 10v4"/></svg>Workout</button>
+<button data-go="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg>Exercises</button>
+<button data-go="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Plan</button>
+<button data-go="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9M15 6h6v6"/></svg>Progress</button>
+</nav>
+</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="prefs" aria-labelledby="ptitle"><h2 id="ptitle">Settings</h2>
+<div class="opt"><label for="sex">3D body</label><select id="sex"><option value="female">Female</option><option value="male">Male</option></select></div>
+<div class="opt"><label for="unit">Weights in</label><select id="unit"><option value="lb">Pounds</option><option value="kg">Kilograms</option></select></div>
+<div class="opt"><label for="bar">Empty barbell</label><select id="bar"></select></div>
+<div class="opt"><label for="sound">Beep when rest is over</label><select id="sound"><option value="on">On</option><option value="off">Off</option></select></div>
+<p class="soft" id="where"></p>
+<div class="opt"><button class="btn" id="backup" style="flex:1">Save a backup</button><button class="btn" id="load" style="flex:1">Load a backup</button><input type="file" id="file" accept=".json,application/json" aria-label="Backup file" hidden></div>
+<p class="soft">Muscle colours show which muscles work and roughly how hard. They aren't measurements, and nothing here is medical advice.</p>
+<details id="lic"><summary><span>Credits and licences</span></summary><pre></pre></details>
+<button class="btn main" id="close" style="width:100%;margin-top:12px">Done</button>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
